@@ -53,6 +53,7 @@
 #include "partition_lock_manager.h"
 #include <uuid/uuid.h>
 
+#include "block_device_wait.h"
 #include "constants.h"
 #include "eeprom.h"
 #include "file_write.h"
@@ -750,6 +751,25 @@ namespace {
         return msg;
     }
 
+    // A partition table written through the whole disk is re-read twice: by
+    // oem partinit/partapp, before they answer, and by udev, whose watch on
+    // the disk sees the write and re-reads the table again a moment later.
+    // That second re-read removes and re-adds every partition node, so a
+    // command that arrives at once can find its partition missing. Wait for
+    // the node, then keep it open: the kernel refuses to re-read a disk while
+    // one of its partitions is open, so the node stays until the command ends.
+    static constexpr std::chrono::milliseconds kPartitionNodeWait{5000};
+
+    // Returns 0, or -errno with nothing held.
+    static int HoldPartition(const std::string& path, android::base::unique_fd* hold) {
+        const int fd = rpi::block_device::OpenWhenPresent(path, kPartitionNodeWait);
+        if (fd < 0) {
+            return fd;
+        }
+        hold->reset(fd);
+        return 0;
+    }
+
     // oem cryptinit <blkdev> <label> [cipher] [sector size]
     static bool oem_cmd_cryptinit(FastbootDevice* device, const std::vector<std::string>& args) {
         if (args.size() < 4) {
@@ -773,6 +793,11 @@ namespace {
         // Will appear as /dev/disk/by-label/<part_label> once opened
         if (args[3].empty()) {
             return device->WriteFail("Label not specified. Usage: oem cryptinit <block_device> <label>");
+        }
+
+        android::base::unique_fd partition_hold;
+        if (const int err = HoldPartition(block_device, &partition_hold); err < 0) {
+            return device->WriteFail("Cannot open " + block_device + ": " + strerror(-err));
         }
 
         // Generate hardware-based LUKS key
@@ -856,6 +881,11 @@ namespace {
         }
         auto block_device_path = ResolveBlockDevicePath(args[2]);
         auto mapped_name = args[3];
+
+        android::base::unique_fd partition_hold;
+        if (const int err = HoldPartition(block_device_path, &partition_hold); err < 0) {
+            return device->WriteFail("Cannot open " + block_device_path + ": " + strerror(-err));
+        }
 
         // Generate hardware-based LUKS key
         std::string luks_key = generateLuksKeyFromPartition(block_device_path);

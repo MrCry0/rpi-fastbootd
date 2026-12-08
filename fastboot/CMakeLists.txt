@@ -5,6 +5,7 @@ set(COMMON_CPPFLAGS
 )
 
 set(SOURCES
+    device/block_device_wait.cpp
     device/commands.cpp
     device/eeprom.cpp
     device/file_write.cpp

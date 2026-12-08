@@ -220,6 +220,12 @@ target_include_directories(flash_pipeline_test PRIVATE
 add_test(NAME flash_pipeline_all_tests COMMAND flash_pipeline_test)
 add_test(NAME flash_pipeline_memory COMMAND flash_pipeline_test "[memory]")
 
+# Waiting for a partition node. No hardware: plain files stand in for nodes.
+add_executable(block_device_wait_test block_device_wait_test.cpp ../block_device_wait.cpp)
+target_link_libraries(block_device_wait_test PRIVATE Catch2::Catch2WithMain)
+target_compile_features(block_device_wait_test PRIVATE cxx_std_17)
+add_test(NAME block_device_wait_all_tests COMMAND block_device_wait_test)
+
 # Link the pre-built utility.cpp.o from the fastbootd target to avoid
 # re-compiling utility.cpp (which drags in the full transport stack).
 set(UTILITY_OBJ $<TARGET_OBJECTS:fastbootd>)
@@ -300,7 +306,7 @@ add_test(NAME fwcrypto_hmac COMMAND fwcrypto_test "[hmac]")
 add_test(NAME fwcrypto_pubkey COMMAND fwcrypto_test "[pubkey]")
 
 # Installation (optional)
-install(TARGETS kernel_log_test gpio_test gateway_test crypto_test idp_crypto_test verity_test fwcrypto_test eeprom_test flash_pipeline_test
+install(TARGETS kernel_log_test gpio_test gateway_test crypto_test idp_crypto_test verity_test fwcrypto_test eeprom_test flash_pipeline_test block_device_wait_test
         RUNTIME DESTINATION tests
 )
 
